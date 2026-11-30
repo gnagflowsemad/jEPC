@@ -3,6 +3,8 @@ package cc.dames.jepc;
 import java.math.BigDecimal;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 
 import static cc.dames.jepc.SepaUtils.*;
@@ -92,6 +94,7 @@ public final class Epc {
          * <li>ISO 8859-10
          * <li>ISO 8859-15
          * </ul>
+         * The JDK does not provide ISO 8859-10, use {@link Iso885910#INSTANCE} to encode the result.
          * @param value character encoding, 1-8
          * @return Epc object
          */
@@ -137,29 +140,35 @@ public final class Epc {
         }
 
         /**
-         * Amount of the SEPA Credit Transfer in euro, mandatory
-         * Amount must be larger than or equal to 0.01, and
+         * Amount of the SEPA Credit Transfer in euro, optional
+         * If set, the amount must be larger than or equal to 0.01, and
          * cannot be larger than 999999999.99
-         * @param value amount
+         * @param value amount, null removes the amount
          * @return Epc object
          */
         public Builder withTransferAmount(BigDecimal value) {
-            if (value == null) {
-                return this;
-            }
             this.transferAmount = value;
             return this;
         }
 
         /**
-         * Amount of the SEPA Credit Transfer in euro, mandatory
-         * Amount must be larger than or equal to 0.01, and
+         * Amount of the SEPA Credit Transfer in euro, optional
+         * If set, the amount must be larger than or equal to 0.01, and
          * cannot be larger than 999999999.99
-         * @param value amount
+         * @param value amount with "." or "," as decimal separator, null or blank removes the amount
          * @return Epc object
+         * @throws EpcException if value is not a number
          */
         public Builder withTransferAmount(String value) {
-            this.transferAmount = new BigDecimal(strEmpty(value) ? "" : value.replace(",", ".").trim());
+            if (value == null || value.isBlank()) {
+                this.transferAmount = null;
+                return this;
+            }
+            try {
+                this.transferAmount = new BigDecimal(value.replace(",", ".").trim());
+            } catch (NumberFormatException e) {
+                throw new EpcException("transfer amount is not a valid number");
+            }
             return this;
         }
 
@@ -233,42 +242,32 @@ public final class Epc {
                 throw new EpcException("IBAN can not be empty");
             }
 
-            if (transferAmount == null) {
-                throw new EpcException("transfer amount can not be empty");
-            }
-
             if (strNotEmpty(scor) && strNotEmpty(intendedUse)) {
                 throw new EpcException("either SCOR or intended use can be set");
             }
 
             final String lineFeedCode = lf.getCode();
 
-            StringBuilder sb = new StringBuilder(BCD);
-            sb.append(lineFeedCode);
-            sb.append(version.getCode());
-            sb.append(lineFeedCode);
-            sb.append(checkCharacterEncoding(characterEncoding));
-            sb.append(lineFeedCode);
-            sb.append(SCT);
-            sb.append(lineFeedCode);
-            sb.append(checkBIC(bic));
-            sb.append(lineFeedCode);
-            sb.append(checkIssuer(issuer));
-            sb.append(lineFeedCode);
-            sb.append(checkIBAN(iban));
-            sb.append(lineFeedCode);
-            sb.append(CURRENCY);
-            sb.append(checkTransferAmount(transferAmount));
-            sb.append(lineFeedCode);
-            sb.append(checkSepaPurpose(sepaPurpose));
-            sb.append(lineFeedCode);
-            sb.append(checkSCOR(scor));
-            sb.append(lineFeedCode);
-            sb.append(checkIntendedUse(intendedUse));
-            sb.append(lineFeedCode);
-            sb.append(checkMessage(message));
+            List<String> elements = new ArrayList<>(List.of(
+                    BCD,
+                    version.getCode(),
+                    String.valueOf(checkCharacterEncoding(characterEncoding)),
+                    SCT,
+                    checkBIC(bic),
+                    checkIssuer(issuer),
+                    checkIBAN(iban),
+                    transferAmount == null ? "" : CURRENCY + checkTransferAmount(transferAmount),
+                    checkSepaPurpose(sepaPurpose),
+                    checkSCOR(scor),
+                    checkIntendedUse(intendedUse),
+                    checkMessage(message)));
 
-            String result = sb.toString();
+            // EPC069-12: the last populated element is not followed by any character or element separator
+            while (elements.get(elements.size() - 1).isEmpty()) {
+                elements.remove(elements.size() - 1);
+            }
+
+            String result = String.join(lineFeedCode, elements);
             if (result.getBytes(charsetForEncoding(characterEncoding)).length > 331) {
                 throw new EpcException("payload exceeds maximum allowed size of 331 bytes");
             }
@@ -282,7 +281,7 @@ public final class Epc {
                 case 4 -> Charset.forName("ISO-8859-4");
                 case 5 -> Charset.forName("ISO-8859-5");
                 case 6 -> Charset.forName("ISO-8859-7");
-                case 7 -> Charset.forName("ISO-8859-10");
+                case 7 -> Iso885910.INSTANCE;
                 case 8 -> Charset.forName("ISO-8859-15");
                 default -> StandardCharsets.UTF_8;
             };

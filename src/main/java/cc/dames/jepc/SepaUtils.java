@@ -18,7 +18,39 @@ public final class SepaUtils {
 
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999.99");
 
-    private static final String IBAN_REGEX = "^(?:((?:IT|SM)\\d{2}[A-Z]\\d{22})|(NL\\d{2}[A-Z]{4}\\d{10})|(LV\\d{2}[A-Z]{4}\\d{13})|((?:BG|GB|IE)\\d{2}[A-Z]{4}\\d{14})|(GI\\d{2}[A-Z]{4}\\d{15})|(RO\\d{2}[A-Z]{4}\\d{16})|(MT\\d{2}[A-Z]{4}\\d{23})|(NO\\d{13})|((?:DK|FI|FO)\\d{16})|((?:SI)\\d{17})|((?:AT|EE|LU|LT)\\d{18})|((?:HR|LI|CH)\\d{19})|((?:DE)\\d{20})|((?:CZ|ES|SK|SE)\\d{22})|(PT\\d{23})|((?:IS)\\d{24})|((?:BE)\\d{14})|((?:FR|MC|GR)\\d{25})|((?:PL|HU|CY)\\d{26}))$";
+    /*
+     * Country code, check digits and BBAN structure as defined by the IBAN registry:
+     * n = digits (\d), a = letters ([A-Z]), c = letters or digits ([A-Z0-9])
+     */
+    private static final String IBAN_REGEX = "^(?:"
+            + "BE\\d{2}\\d{12}"
+            + "|NO\\d{2}\\d{11}"
+            + "|(?:DK|FI|FO)\\d{2}\\d{14}"
+            + "|SI\\d{2}\\d{15}"
+            + "|(?:AT|EE|LT)\\d{2}\\d{16}"
+            + "|HR\\d{2}\\d{17}"
+            + "|(?:DE|ME|RS|VA)\\d{2}\\d{18}"
+            + "|(?:CZ|ES|SE|SK)\\d{2}\\d{20}"
+            + "|PT\\d{2}\\d{21}"
+            + "|IS\\d{2}\\d{22}"
+            + "|(?:HU|PL)\\d{2}\\d{24}"
+            + "|NL\\d{2}[A-Z]{4}\\d{10}"
+            + "|(?:GB|IE)\\d{2}[A-Z]{4}\\d{14}"
+            + "|LV\\d{2}[A-Z]{4}[A-Z0-9]{13}"
+            + "|GI\\d{2}[A-Z]{4}[A-Z0-9]{15}"
+            + "|RO\\d{2}[A-Z]{4}[A-Z0-9]{16}"
+            + "|BG\\d{2}[A-Z]{4}\\d{6}[A-Z0-9]{8}"
+            + "|MT\\d{2}[A-Z]{4}\\d{5}[A-Z0-9]{18}"
+            + "|(?:IT|SM)\\d{2}[A-Z]\\d{10}[A-Z0-9]{12}"
+            + "|AD\\d{2}\\d{8}[A-Z0-9]{12}"
+            + "|(?:AL|CY)\\d{2}\\d{8}[A-Z0-9]{16}"
+            + "|(?:CH|LI)\\d{2}\\d{5}[A-Z0-9]{12}"
+            + "|LU\\d{2}\\d{3}[A-Z0-9]{13}"
+            + "|MK\\d{2}\\d{3}[A-Z0-9]{10}\\d{2}"
+            + "|(?:FR|MC)\\d{2}\\d{10}[A-Z0-9]{11}\\d{2}"
+            + "|GR\\d{2}\\d{7}[A-Z0-9]{16}"
+            + "|MD\\d{2}[A-Z0-9]{20}"
+            + ")$";
 
     public static final Pattern IBAN_PATTERN = Pattern.compile(IBAN_REGEX, Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
 

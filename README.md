@@ -1,6 +1,6 @@
 # jEPC
 
-jEPC is a Java library for generating 12 lines of text as described the content of a QR code that can be used to initiate SEPA credit transfer (SCT).
+jEPC is a Java library for generating up to 12 lines of text as described the content of a QR code that can be used to initiate SEPA credit transfer (SCT).
 It contains all the necessary information in clear text.
 
 see also: https://en.wikipedia.org/wiki/EPC_QR_code
@@ -37,4 +37,10 @@ How to consume:
                 .withMessage("Bitte innerhalb der naechsten 14 Tage ueberweisen");
 
         String generated = epc.build();
+
+Empty lines at the end of the text are omitted.
+
+The JDK does not provide ISO 8859-10 (`withCharacterEncoding(7)`). Use the charset of jEPC to get the bytes:
+
+        byte[] bytes = generated.getBytes(Iso885910.INSTANCE);
 

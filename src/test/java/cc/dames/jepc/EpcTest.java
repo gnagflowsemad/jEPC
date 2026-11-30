@@ -3,6 +3,7 @@ package cc.dames.jepc;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -30,8 +31,7 @@ class EpcTest {
                 EUR123.45
 
 
-                Spende
-                """;
+                Spende""";
 
         assertEquals(expected, generated);
         assertEquals(11, generated.split("\n").length);
@@ -59,8 +59,7 @@ class EpcTest {
                 EUR123.45
 
 
-                Spende
-                """;
+                Spende""";
 
         assertEquals(expected, generated);
         assertEquals(11, generated.split("\n").length);
@@ -115,8 +114,7 @@ class EpcTest {
                 EUR123.45
 
 
-                Spende
-                """;
+                Spende""";
 
         assertEquals(expected, generated);
         assertEquals(11, generated.split("\n").length);
@@ -265,8 +263,7 @@ class EpcTest {
                 EUR123.45
 
 
-                Rechnung_2024_Nr_42
-                """;
+                Rechnung_2024_Nr_42""";
 
         assertEquals(expected, generated);
     }
@@ -399,6 +396,166 @@ class EpcTest {
 
         assertEquals(expected, generated);
         assertEquals(12, generated.split("\n").length);
+    }
+
+    @Test
+    void testNoTrailingSeparatorEpc() {
+        Epc.Builder epc = new Epc.Builder();
+        epc
+                .withIssuer("Wikimedia Foerdergesellschaft")
+                .withIBAN("DE33100205000001194700")
+                .withLineFeed(LineFeed.CRLF)
+                .withTransferAmount(new BigDecimal("123.45"))
+                .withMessage("   ");
+
+        String generated = epc.build();
+
+        assertEquals("BCD\r\n002\r\n1\r\nSCT\r\n\r\nWikimedia Foerdergesellschaft\r\nDE33100205000001194700\r\nEUR123.45", generated);
+    }
+
+    @Test
+    void testGuidelineExampleVersion1Epc() {
+        String generated = new Epc.Builder()
+                .withVersion(Version.V001)
+                .withBIC("BHBLDEHHXXX")
+                .withIssuer("Franz Mustermänn")
+                .withIBAN("DE71110220330123456789")
+                .withTransferAmount("12.3")
+                .withSepaPurpose(SepaPurpose.GDDS)
+                .withScor("RF18539007547034")
+                .build();
+
+        assertEquals("BCD\n001\n1\nSCT\nBHBLDEHHXXX\nFranz Mustermänn\nDE71110220330123456789\nEUR12.30\nGDDS\nRF18539007547034", generated);
+    }
+
+    @Test
+    void testGuidelineExampleVersion2Epc() {
+        String generated = new Epc.Builder()
+                .withCharacterEncoding(2)
+                .withIssuer("François D'Alsace S.A.")
+                .withIBAN("FR1420041010050500013M02606")
+                .withTransferAmount("12.3")
+                .withIntendedUse("Client:Marie Louise La Lune")
+                .build();
+
+        assertEquals("BCD\n002\n2\nSCT\n\nFrançois D'Alsace S.A.\nFR1420041010050500013M02606\nEUR12.30\n\n\nClient:Marie Louise La Lune", generated);
+    }
+
+    @Test
+    void testMaximumPayloadSizeEpc() {
+        Epc.Builder epc = new Epc.Builder();
+        epc
+                .withIssuer("ä".repeat(70))
+                .withIBAN("DE33100205000001194700")
+                .withTransferAmount(new BigDecimal("123.45"))
+                .withIntendedUse("ä".repeat(69) + "a".repeat(2));
+
+        String generated = epc.build();
+
+        assertEquals(331, generated.getBytes(StandardCharsets.UTF_8).length);
+    }
+
+    @Test
+    void testCharacterEncoding7Epc() {
+        String generated = new Epc.Builder()
+                .withCharacterEncoding(7)
+                .withIssuer("Ąžuolas")
+                .withIBAN("DE33100205000001194700")
+                .withTransferAmount("1.00")
+                .build();
+
+        assertEquals("BCD\n002\n7\nSCT\n\nĄžuolas\nDE33100205000001194700\nEUR1.00", generated);
+    }
+
+    @Test
+    void testNonEncodableCharacterEncoding7Epc() {
+        Epc.Builder epc = new Epc.Builder();
+        epc
+                .withCharacterEncoding(7)
+                .withIssuer("Łukasz")
+                .withIBAN("DE33100205000001194700")
+                .withTransferAmount("1.00");
+
+        EpcException thrown = assertThrows(EpcException.class, epc::build);
+        assertTrue(thrown.getMessage().contains("issuer contains character(s) not encodable"));
+    }
+
+    @Test
+    void testWithoutAmountEpc() {
+        String generated = new Epc.Builder()
+                .withIssuer("Wikimedia Foerdergesellschaft")
+                .withIBAN("DE33100205000001194700")
+                .build();
+
+        assertEquals("BCD\n002\n1\nSCT\n\nWikimedia Foerdergesellschaft\nDE33100205000001194700", generated);
+    }
+
+    @Test
+    void testWithoutAmountWithIntendedUseEpc() {
+        String generated = new Epc.Builder()
+                .withIssuer("Wikimedia Foerdergesellschaft")
+                .withIBAN("DE33100205000001194700")
+                .withIntendedUse("Spende")
+                .build();
+
+        assertEquals("BCD\n002\n1\nSCT\n\nWikimedia Foerdergesellschaft\nDE33100205000001194700\n\n\n\nSpende", generated);
+    }
+
+    @Test
+    void testEmptyStringAmountEpc() {
+        for (String amount : new String[]{null, "", "   "}) {
+            String generated = new Epc.Builder()
+                    .withIssuer("Wikimedia Foerdergesellschaft")
+                    .withIBAN("DE33100205000001194700")
+                    .withTransferAmount("123.45")
+                    .withTransferAmount(amount)
+                    .build();
+
+            assertEquals("BCD\n002\n1\nSCT\n\nWikimedia Foerdergesellschaft\nDE33100205000001194700", generated);
+        }
+    }
+
+    @Test
+    void testCommaStringAmountEpc() {
+        String generated = new Epc.Builder()
+                .withIssuer("Wikimedia Foerdergesellschaft")
+                .withIBAN("DE33100205000001194700")
+                .withTransferAmount(" 123,45 ")
+                .build();
+
+        assertTrue(generated.endsWith("\nEUR123.45"));
+    }
+
+    @Test
+    void testInvalidStringAmountEpc() {
+        Epc.Builder epc = new Epc.Builder();
+
+        EpcException thrown = assertThrows(EpcException.class, () -> epc.withTransferAmount("abc"));
+        assertTrue(thrown.getMessage().contains("transfer amount is not a valid number"));
+    }
+
+    @Test
+    void testZeroAmountEpc() {
+        Epc.Builder epc = new Epc.Builder();
+        epc
+                .withIssuer("Wikimedia Foerdergesellschaft")
+                .withIBAN("DE33100205000001194700")
+                .withTransferAmount("0");
+
+        EpcException thrown = assertThrows(EpcException.class, epc::build);
+        assertTrue(thrown.getMessage().contains("transfer amount is out of valid range"));
+    }
+
+    @Test
+    void testNullBigDecimalAmountEpc() {
+        String generated = new Epc.Builder()
+                .withIssuer("Wikimedia Foerdergesellschaft")
+                .withIBAN("DE33100205000001194700")
+                .withTransferAmount(new BigDecimal("123.45"))
+                .withTransferAmount((BigDecimal) null)
+                .build();
+
+        assertEquals("BCD\n002\n1\nSCT\n\nWikimedia Foerdergesellschaft\nDE33100205000001194700", generated);
     }
 
 }

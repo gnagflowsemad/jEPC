@@ -9,7 +9,7 @@
     <version>0.0.8</version>
 
     <name>jEPC</name>
-    <description>jEPC is a Java library for generating 12 lines of text as described the content of a QR code that can be used to initiate SEPA credit transfer (SCT). It contains all the necessary information in clear text.</description>
+    <description>jEPC is a Java library for generating up to 12 lines of text as described the content of a QR code that can be used to initiate SEPA credit transfer (SCT). It contains all the necessary information in clear text.</description>
     <url>https://github.com/gnagflowsemad/jEPC</url>
     <licenses>
         <license>
