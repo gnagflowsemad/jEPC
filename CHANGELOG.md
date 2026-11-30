@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-11-30)
 
 Alignment with the guideline EPC069-12 version 3.1.
 
