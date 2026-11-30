@@ -573,10 +573,121 @@ class EpcTest {
     void testFormattedLowerCaseIBANEpc() {
         String generated = new Epc.Builder()
                 .withIssuer("Wikimedia Foerdergesellschaft")
+                .withBIC("NWBKGB2L")
                 .withIBAN("gb29 nwbk 6016 1331 9268 19")
                 .build();
 
         assertTrue(generated.endsWith("\ngb29nwbk60161331926819"));
+    }
+
+    private static Epc.Builder defaultEpc() {
+        return new Epc.Builder()
+                .withIssuer("Wikimedia Foerdergesellschaft")
+                .withIBAN("DE33100205000001194700");
+    }
+
+    @Test
+    void testNonRfStructuredReferenceEpc() {
+        String reference = "+++090/9337/55493+++ 1234567890123"; // 34 characters, with a space
+
+        String generated = defaultEpc().withScor(reference).build();
+
+        assertTrue(generated.endsWith("\n\n\n" + reference));
+    }
+
+    @Test
+    void testStructuredReferenceLengthEpc() {
+        assertTrue(defaultEpc().withScor("1".repeat(35)).build().endsWith("1".repeat(35)));
+
+        Epc.Builder epc = defaultEpc().withScor("1".repeat(36));
+
+        EpcException thrown = assertThrows(EpcException.class, epc::build);
+        assertTrue(thrown.getMessage().contains("structured reference exceeds allowed length, max. 35"));
+    }
+
+    @Test
+    void testStructuredReferenceTextRulesEpc() {
+        EpcException lineBreak = assertThrows(EpcException.class, defaultEpc().withScor("12\n34")::build);
+        assertTrue(lineBreak.getMessage().contains("structured reference must not contain line break(s)"));
+
+        EpcException encoding = assertThrows(EpcException.class,
+                defaultEpc().withCharacterEncoding(2).withScor("12€34")::build);
+        assertTrue(encoding.getMessage().contains("structured reference contains character(s) not encodable"));
+    }
+
+    @Test
+    void testRfStructuredReferenceEpc() {
+        assertTrue(defaultEpc().withScor("RF18 5390 0754 7034").build().endsWith("\nRF18539007547034"));
+
+        for (String invalid : new String[]{"RF19539007547034", "RF19 5390 0754 7034", "rf18539007547034"}) {
+            EpcException thrown = assertThrows(EpcException.class, defaultEpc().withScor(invalid)::build);
+            assertTrue(thrown.getMessage().contains("SCOR has invalid format or checksum"), invalid);
+        }
+    }
+
+    @Test
+    void testStructuredReferenceAndIntendedUseEpc() {
+        Epc.Builder epc = defaultEpc().withScor("1234567890").withIntendedUse("Spende");
+
+        EpcException thrown = assertThrows(EpcException.class, epc::build);
+        assertTrue(thrown.getMessage().contains("either SCOR or intended use can be set"));
+    }
+
+    @Test
+    void testNonEeaIbanWithoutBICEpc() {
+        for (String iban : new String[]{"CH9300762011623852957", "GB29NWBK60161331926819",
+                "gb29nwbk60161331926819", "FO6264600001631634", "SM86U0322509800000000270100"}) {
+            Epc.Builder epc = defaultEpc().withIBAN(iban);
+
+            EpcException thrown = assertThrows(EpcException.class, epc::build, iban);
+            assertTrue(thrown.getMessage().contains("BIC can not be empty for an IBAN from outside the EEA"), iban);
+        }
+    }
+
+    @Test
+    void testNonEeaIbanWithBICEpc() {
+        String generated = defaultEpc()
+                .withBIC("POFICHBEXXX")
+                .withIBAN("CH9300762011623852957")
+                .build();
+
+        assertTrue(generated.contains("\nPOFICHBEXXX\n"));
+    }
+
+    @Test
+    void testEeaIbanWithoutBICEpc() {
+        for (String iban : new String[]{"IS140159260076545510730339", "LI21088100002324013AA",
+                "NO9386011117947", "no9386011117947", "BG80BNBG96611020345678"}) {
+            assertDoesNotThrow(() -> defaultEpc().withIBAN(iban).build(), iban);
+        }
+    }
+
+    @Test
+    void testTooManyDecimalPlacesEpc() {
+        for (BigDecimal amount : new BigDecimal[]{new BigDecimal("1.005"), new BigDecimal("0.011"),
+                new BigDecimal("999999999.989"), new BigDecimal(1.1)}) {
+            Epc.Builder epc = defaultEpc().withTransferAmount(amount);
+
+            EpcException thrown = assertThrows(EpcException.class, epc::build, amount.toString());
+            assertTrue(thrown.getMessage().contains("transfer amount must not have more than 2 decimal places"));
+        }
+    }
+
+    @Test
+    void testInsignificantDecimalPlacesEpc() {
+        assertTrue(defaultEpc().withTransferAmount("1.2300").build().endsWith("\nEUR1.23"));
+        assertTrue(defaultEpc().withTransferAmount("1E+2").build().endsWith("\nEUR100.00"));
+        assertTrue(defaultEpc().withTransferAmount(BigDecimal.valueOf(1.1)).build().endsWith("\nEUR1.10"));
+    }
+
+    @Test
+    void testNullBICEpc() {
+        String generated = defaultEpc()
+                .withBIC("BFSWDE33BER")
+                .withBIC(null)
+                .build();
+
+        assertEquals("BCD\n002\n1\nSCT\n\nWikimedia Foerdergesellschaft\nDE33100205000001194700", generated);
     }
 
 }

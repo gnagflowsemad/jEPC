@@ -6,6 +6,8 @@ import java.math.RoundingMode;
 import java.nio.charset.Charset;
 import java.text.CharacterIterator;
 import java.text.StringCharacterIterator;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -59,6 +61,20 @@ public final class SepaUtils {
     public static final Pattern BIC_REGEX_PATTERN = Pattern.compile(BIC_REGEX, Pattern.UNICODE_CASE | Pattern.MULTILINE);
 
     private static final String SCOR_PREFIX = "RF";
+
+    // EU member states plus Iceland, Liechtenstein and Norway
+    private static final Set<String> EEA_COUNTRIES = Set.of(
+            "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE",
+            "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
+            "IS", "LI", "NO");
+
+    /**
+     * @param iban IBAN with valid format
+     * @return true if the country code of the IBAN belongs to a member of the European Economic Area
+     */
+    static boolean isEeaIban(final String iban) {
+        return EEA_COUNTRIES.contains(iban.substring(0, 2).toUpperCase(Locale.ROOT));
+    }
 
     public static boolean strNotEmpty(final String str) {
         return str != null && !str.isEmpty();

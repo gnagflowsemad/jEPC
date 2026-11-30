@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static cc.dames.jepc.SepaUtils.*;
 
@@ -24,6 +25,8 @@ public final class Epc {
 
     public static class Builder {
 
+        private static final Pattern RF_REFERENCE_PREFIX_PATTERN = Pattern.compile("RF\\d{2}", Pattern.CASE_INSENSITIVE);
+
         private LineFeed lf = LineFeed.LF;
 
         // row 1
@@ -39,7 +42,7 @@ public final class Epc {
         private static final String SCT = "SCT"; // SEPA Credit Transfer
 
         // row 5
-        private String bic; // empty value is allowed if version is 002
+        private String bic; // empty value is allowed if version is 002 and the IBAN is from the EEA
 
         // row 6
         private String issuer; // Beneficiary, 70 characters max, "Kontoinhaber", "Rechnungssteller"
@@ -54,7 +57,7 @@ public final class Epc {
         private SepaPurpose sepaPurpose; // optional
 
         // row 10
-        private String scor; // Structured Creditor Reference, ISO 11649, max. 25 characters
+        private String scor; // structured reference, max. 35 characters, e.g. ISO 11649 (max. 25 characters)
 
         // row 11
         private String intendedUse; // "Verwendungszweck"
@@ -108,11 +111,12 @@ public final class Epc {
          * The BIC will continue to be mandatory for SEPA
          * payment transactions involving SCT scheme
          * participants from non-EEA countries.
-         * @param value BIC, only mandatory if version is 001
+         * @param value BIC, mandatory if version is 001 or the country code of the IBAN is not part of the EEA,
+         * null removes the BIC
          * @return Epc object
          */
         public Builder withBIC(String value) {
-            this.bic = value.trim();
+            this.bic = value == null ? null : value.trim();
             return this;
         }
 
@@ -142,7 +146,7 @@ public final class Epc {
         /**
          * Amount of the SEPA Credit Transfer in euro, optional
          * If set, the amount must be larger than or equal to 0.01, and
-         * cannot be larger than 999999999.99
+         * cannot be larger than 999999999.99, with at most 2 decimal places
          * @param value amount, null removes the amount
          * @return Epc object
          */
@@ -154,7 +158,7 @@ public final class Epc {
         /**
          * Amount of the SEPA Credit Transfer in euro, optional
          * If set, the amount must be larger than or equal to 0.01, and
-         * cannot be larger than 999999999.99
+         * cannot be larger than 999999999.99, with at most 2 decimal places
          * @param value amount with "." or "," as decimal separator, null or blank removes the amount
          * @return Epc object
          * @throws EpcException if value is not a number
@@ -199,9 +203,10 @@ public final class Epc {
         }
 
         /**
-         * The Remittance Information (Structured), optional
-         * ISO 11649
-         * @param value Structured Creditor Reference, allows receiver to assign payment
+         * The Remittance Information (Structured), optional, max. 35 characters.
+         * A value starting with "RF" and two digits is treated as ISO 11649 Creditor Reference:
+         * its checksum is verified and spaces are removed. Any other reference is used unchanged.
+         * @param value structured reference, allows receiver to assign payment
          * <a href="https://en.wikipedia.org/wiki/Creditor_Reference">Creditor Reference</a>
          * @return Epc object
          */
@@ -246,6 +251,13 @@ public final class Epc {
                 throw new EpcException("either SCOR or intended use can be set");
             }
 
+            final String checkedIban = checkIBAN(iban);
+
+            // EPC069-12: the BIC stays mandatory for participants from non-EEA countries
+            if (strEmpty(bic) && !isEeaIban(checkedIban)) {
+                throw new EpcException("BIC can not be empty for an IBAN from outside the EEA");
+            }
+
             final String lineFeedCode = lf.getCode();
 
             List<String> elements = new ArrayList<>(List.of(
@@ -255,7 +267,7 @@ public final class Epc {
                     SCT,
                     checkBIC(bic),
                     checkIssuer(issuer),
-                    checkIBAN(iban),
+                    checkedIban,
                     transferAmount == null ? "" : CURRENCY + checkTransferAmount(transferAmount),
                     checkSepaPurpose(sepaPurpose),
                     checkSCOR(scor),
@@ -354,6 +366,9 @@ public final class Epc {
             if (exceedAmount(value)) {
                 throw new EpcException("transfer amount is out of valid range, (0.01 - 999999999.99)");
             }
+            if (value.stripTrailingZeros().scale() > 2) {
+                throw new EpcException("transfer amount must not have more than 2 decimal places");
+            }
             return bankersRounding(value);
         }
 
@@ -366,10 +381,17 @@ public final class Epc {
                 return "";
             }
             String sanitized = value.replace(" ", "");
-            if (!validateSCOR(sanitized)) {
-                throw new EpcException("SCOR has invalid format or checksum");
+            if (RF_REFERENCE_PREFIX_PATTERN.matcher(sanitized).lookingAt()) {
+                if (!validateSCOR(sanitized)) {
+                    throw new EpcException("SCOR has invalid format or checksum");
+                }
+                return sanitized;
             }
-            return sanitized;
+            if (value.length() > 35) {
+                throw new EpcException("structured reference exceeds allowed length, max. 35");
+            }
+            checkSepaText(value, "structured reference");
+            return value;
         }
 
         private String checkIntendedUse(String value) {
