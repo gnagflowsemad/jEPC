@@ -129,7 +129,7 @@ public final class SepaUtils {
         }
 
         String prefix = scor.substring(0, 4);
-        String reference = scor.replace(prefix, "");
+        String reference = scor.substring(4);
 
         BigInteger bi = new BigInteger(substituteCharWithNumber(reference + prefix));
         return bi.mod(BigInteger.valueOf(97L)).equals(BigInteger.ONE);
@@ -145,7 +145,7 @@ public final class SepaUtils {
             return false;
         }
         String prefix = iban.substring(0, 4);
-        String reference = iban.replace(prefix, "");
+        String reference = iban.substring(4);
         BigInteger bi = new BigInteger(substituteCharWithNumber(reference + prefix));
         return bi.mod(BigInteger.valueOf(97L)).equals(BigInteger.ONE);
     }

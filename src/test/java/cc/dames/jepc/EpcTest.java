@@ -558,4 +558,25 @@ class EpcTest {
         assertEquals("BCD\n002\n1\nSCT\n\nWikimedia Foerdergesellschaft\nDE33100205000001194700", generated);
     }
 
+    @Test
+    void testInvalidIBANChecksumEpc() {
+        Epc.Builder epc = new Epc.Builder();
+        epc
+                .withIssuer("Wikimedia Foerdergesellschaft")
+                .withIBAN("DE34100205000001194700");
+
+        EpcException thrown = assertThrows(EpcException.class, epc::build);
+        assertTrue(thrown.getMessage().contains("IBAN has invalid checksum"));
+    }
+
+    @Test
+    void testFormattedLowerCaseIBANEpc() {
+        String generated = new Epc.Builder()
+                .withIssuer("Wikimedia Foerdergesellschaft")
+                .withIBAN("gb29 nwbk 6016 1331 9268 19")
+                .build();
+
+        assertTrue(generated.endsWith("\ngb29nwbk60161331926819"));
+    }
+
 }

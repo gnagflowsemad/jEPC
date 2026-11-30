@@ -344,6 +344,9 @@ public final class Epc {
             if (!matcher.matches()) {
                 throw new EpcException("IBAN has invalid format");
             }
+            if (!validateIBAN(value)) {
+                throw new EpcException("IBAN has invalid checksum");
+            }
             return value;
         }
 

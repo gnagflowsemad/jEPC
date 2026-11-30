@@ -46,6 +46,13 @@ class SepaUtilsTest {
     }
 
     @Test
+    void repeatedPrefixTest() {
+        // the first four characters occur a second time
+        assertTrue(validateSCOR("RF55RF55"));
+        assertTrue(validateIBAN("CH0200762CH0200000050"));
+    }
+
+    @Test
     void ibanPerCountryTest() {
         for (String iban : List.of(
                 "AD1200012030200359100100", "AL47212110090000000235698741", "AT611904300234573201",
